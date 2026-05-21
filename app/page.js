@@ -178,13 +178,35 @@ useEffect(() => {
 
 useEffect(() => {
   const handleResize = () => {
-    document.body.style.fontSize =
-      window.innerWidth < 768 ? "14px" : "16px";
+    const isMobile = window.innerWidth < 768;
+
+    document.body.style.fontSize = isMobile ? "14px" : "16px";
+
+    const sidebar = document.querySelector("[data-sidebar]");
+    const main = document.querySelector("[data-main]");
+
+    if (isMobile) {
+      if (sidebar) {
+        sidebar.style.position = "relative";
+        sidebar.style.width = "100%";
+        sidebar.style.minHeight = "auto";
+      }
+      if (main) {
+        main.style.marginLeft = "0";
+      }
+    } else {
+      if (sidebar) {
+        sidebar.style.position = "fixed";
+        sidebar.style.width = "220px";
+      }
+      if (main) {
+        main.style.marginLeft = "220px";
+      }
+    }
   };
 
   handleResize();
   window.addEventListener("resize", handleResize);
-
   return () => window.removeEventListener("resize", handleResize);
 }, []);
   
@@ -368,7 +390,7 @@ if (!isLoggedIn) {
   return (
   <div style={styles.layout}>
     {/* SIDEBAR */}
-    <div style={styles.sidebar}>
+    <div style={styles.sidebar} data-sidebar>
       <h2 style={styles.sidebarTitle}>🏨 Luxe Haven</h2>
 
       {navItems.map((item) => (
@@ -393,7 +415,7 @@ if (!isLoggedIn) {
 
     {/* MAIN CONTENT */}
     
-    <div style={styles.main}>
+   <div style={styles.main} data-main>
       <nav style={styles.navbar}>
   <h1 style={{ fontWeight: "bold" }}>
     🏨 Luxe Haven Hotel & Resort
@@ -468,7 +490,7 @@ const Rooms = ({
   setReservations,
   setRoomStock,
   roomStock,
-  reservations = [] // ✅ prevents "reservations is not defined"
+  reservations = [] 
 }) => {
   const typeColors = {
     Standard: "#006400",
@@ -657,6 +679,31 @@ const Rooms = ({
             >
               Confirm Booking
             </button>
+
+            <button
+  onClick={() => {
+    setModalOpen(false);
+    setSelectedRoom(null);
+    setGuestName("");
+    setNights(1);
+    setPaymentMethod("Cash");
+  }}
+  style={{
+    width: "100%",
+    padding: 10,
+    marginTop: 10,
+    background: "#e53935",
+    color: "#fff",
+    border: "none",
+    borderRadius: 6,
+    fontWeight: "bold",
+    cursor: "pointer"
+  }}
+>
+  Cancel
+</button>
+
+
           </div>
         </div>
       )}
@@ -1413,5 +1460,8 @@ const styles = {
     boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
     color: "#111",
     fontSize: "14px"
-  }
+  },
+
+ 
+  "@media": {}
 };
