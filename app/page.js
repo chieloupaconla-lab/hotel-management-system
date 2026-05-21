@@ -1,9 +1,13 @@
 "use client";
+
 import { useState, useEffect } from "react";
 
+import {
+  collection,
+  addDoc,
+  onSnapshot
+} from "firebase/firestore";
 
-
-import { collection, addDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 const Modal = ({ isOpen, title, children, onClose }) => {
@@ -47,106 +51,127 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [activePage, setActivePage] = useState("dashboard");
 
-  const defaultRooms = [
-    { id: 1, name: "Standard Room 101", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 2, name: "Standard Room 102", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 3, name: "Standard Room 103", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 4, name: "Standard Room 104", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 5, name: "Standard Room 105", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 6, name: "Standard Room 106", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 7, name: "Standard Room 107", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 8, name: "Standard Room 108", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 9, name: "Standard Room 109", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 10, name: "Standard Room 110", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
-    { id: 11, name: "Deluxe Room 201", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 12, name: "Deluxe Room 202", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 13, name: "Deluxe Room 203", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 14, name: "Deluxe Room 204", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 15, name: "Deluxe Room 205", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 16, name: "Deluxe Room 206", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 17, name: "Deluxe Room 207", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 18, name: "Deluxe Room 208", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
-    { id: 19, name: "Suite 301", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
-    { id: 20, name: "Suite 302", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
-    { id: 21, name: "Suite 303", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
-    { id: 22, name: "Suite 304", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
-    { id: 23, name: "Suite 305", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
-    { id: 24, name: "Suite 306", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
-    { id: 25, name: "Specialty Room 401", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
-    { id: 26, name: "Specialty Room 402", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
-    { id: 27, name: "Specialty Room 403", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
-    { id: 28, name: "Specialty Room 404", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
-    { id: 29, name: "Specialty Room 405", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
-    { id: 30, name: "Specialty Room 406", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
-  ];
+  // 🔥 GLOBAL SHARED DATA (FIRESTORE CONTROLLED)
+  const [rooms, setRooms] = useState([]);
+  const [reservations, setReservations] = useState([]);
+  const [guests, setGuests] = useState([]);
+  const [payments, setPayments] = useState([]);
 
-const [rooms, setRooms] = useState(() => {
-  if (typeof window === "undefined") {
-    return defaultRooms;
-  }
-
-  const savedRooms = localStorage.getItem("rooms");
-
-  if (!savedRooms || JSON.parse(savedRooms).length < 10) {
-    return defaultRooms;
-  }
-
-  return JSON.parse(savedRooms);
-});
-
-
-   const [reservations, setReservations] = useState(() => {
-  if (typeof window === "undefined") return [];
-  return JSON.parse(localStorage.getItem("reservations") || "[]");
-});
-  const [guests, setGuests] = useState(() => {
-  if (typeof window === "undefined") return [];
-  return JSON.parse(localStorage.getItem("guests") || "[]");
-});
-  const [payments, setPayments] = useState(() => {
-  if (typeof window === "undefined") return [];
-  return JSON.parse(localStorage.getItem("payments") || "[]");
-});
-
-
-const [roomStock, setRoomStock] = useState({
+ const [roomStock, setRoomStock] = useState({
   Standard: 10,
   Deluxe: 8,
   Suite: 6,
   Specialty: 6
 });
 
-// SAVE RESERVATIONS
-useEffect(() => {
-  localStorage.setItem(
-    "reservations",
-    JSON.stringify(reservations)
-  );
-}, [reservations]);
+  // 🏨 DEFAULT ROOMS (ONLY FOR INITIAL FIRESTORE SEED)
+  const defaultRooms = [
+    { name: "Standard Room 101", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 102", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 103", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 104", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 105", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 106", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 107", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 108", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 109", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
+    { name: "Standard Room 110", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
 
-// SAVE GUESTS
-useEffect(() => {
-  localStorage.setItem(
-    "guests",
-    JSON.stringify(guests)
-  );
-}, [guests]);
+    { name: "Deluxe Room 201", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 202", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 203", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 204", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 205", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 206", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 207", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
+    { name: "Deluxe Room 208", type: "Deluxe", status: "Available", maxOccupants: 4, price: 2500, guest: null, nights: 0 },
 
-// SAVE PAYMENTS
-useEffect(() => {
-  localStorage.setItem(
-    "payments",
-    JSON.stringify(payments)
-  );
-}, [payments]);
+    { name: "Suite 301", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
+    { name: "Suite 302", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
+    { name: "Suite 303", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
+    { name: "Suite 304", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
+    { name: "Suite 305", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
+    { name: "Suite 306", type: "Suite", status: "Available", maxOccupants: 6, price: 4000, guest: null, nights: 0 },
 
-// SAVE ROOMS
+    { name: "Specialty Room 401", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
+    { name: "Specialty Room 402", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
+    { name: "Specialty Room 403", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
+    { name: "Specialty Room 404", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
+    { name: "Specialty Room 405", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 },
+    { name: "Specialty Room 406", type: "Specialty", status: "Available", maxOccupants: 8, price: 6000, guest: null, nights: 0 }
+  ];
+
+  useEffect(() => {
+  const unsub = onSnapshot(collection(db, "rooms"), async (snapshot) => {
+    const data = snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+
+    // auto seed rooms if empty (first deploy only)
+    if (data.length === 0) {
+      for (let room of defaultRooms) {
+        await addDoc(collection(db, "rooms"), room);
+      }
+    } else {
+      setRooms(data);
+    }
+  });
+
+  return () => unsub();
+}, []);
+
+
 useEffect(() => {
-  localStorage.setItem(
-    "rooms",
-    JSON.stringify(rooms)
-  );
-}, [rooms]);
+  const unsub = onSnapshot(collection(db, "reservations"), (snapshot) => {
+    setReservations(snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    })));
+  });
+
+  return () => unsub();
+}, []);
+
+
+useEffect(() => {
+  const unsub = onSnapshot(collection(db, "guests"), (snapshot) => {
+    setGuests(snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    })));
+  });
+
+  return () => unsub();
+}, []);
+
+
+useEffect(() => {
+  const unsub = onSnapshot(collection(db, "payments"), (snapshot) => {
+    setPayments(snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    })));
+  });
+
+  return () => unsub();
+}, []);
+
+useEffect(() => {
+  const handleResize = () => {
+    document.body.style.fontSize =
+      window.innerWidth < 768 ? "14px" : "16px";
+  };
+
+  handleResize();
+  window.addEventListener("resize", handleResize);
+
+  return () => window.removeEventListener("resize", handleResize);
+}, []);
+  
+
+
+
 
 
   // LOGIN STATES
@@ -283,12 +308,11 @@ if (!isLoggedIn) {
     case "rooms":
       return (
         <Rooms
-          rooms={rooms}
-          setRooms={setRooms}
-          setReservations={setReservations}
-          setRoomStock={setRoomStock}
-          roomStock={roomStock}
-        />
+  rooms={rooms}
+  setRooms={setRooms}
+  setReservations={setReservations}
+  roomStock={roomStock}
+/>
       );
 
     case "reservations":
@@ -376,6 +400,17 @@ if (!isLoggedIn) {
 </button>
 </nav>
 
+      <div style={styles.hero}>
+        <h1 style={styles.heroTitle}>
+          Welcome to Luxe Haven Hotel & Resort
+        </h1>
+
+        <button style={styles.button} onClick={fetchMessage}>
+          Connect to Hotel System API
+        </button>
+
+        {message && <div style={styles.messageBox}>{message}</div>}
+      </div>
 
       {renderPage()}
     </div>
@@ -474,56 +509,51 @@ const Rooms = ({
   }
 
   // CONFIRM BOOKING
-  async function confirmBooking() {
-    if (!guestName || !selectedRoom) return;
+  // CONFIRM BOOKING
+async function confirmBooking() {
+  if (!guestName || !selectedRoom) return;
 
-   const newReservation = {
-  id: Date.now(),
-  room: selectedRoom.name,
-  guest: guestName,
-  nights,
-  price: selectedRoom.price,
-  paymentMethod, 
-  checkedIn: false,
-  type: selectedRoom.type,
-  createdAt: new Date()
-};
+  try {
+    const newReservation = {
+      room: selectedRoom.name,
+      guest: guestName,
+      nights,
+      price: selectedRoom.price,
+      paymentMethod,
+      checkedIn: false,
+      type: selectedRoom.type,
+      createdAt: new Date()
+    };
 
-    try {
-      await addDoc(collection(db, "reservations"), newReservation);
+    // ✅ SAVE TO FIRESTORE (THIS IS THE IMPORTANT LINE YOU ASKED BEFORE)
+    await addDoc(collection(db, "reservations"), newReservation);
 
-      // ADD RESERVATION
-      setReservations(prev => [...prev, newReservation]);
+    // ❌ REMOVE LOCAL ADDITION (DO NOT DO THIS)
+    // setReservations(...)  <-- DO NOT USE
 
-      // UPDATE ROOM
-      setRooms(prev =>
-        prev.map(r =>
-          r.id === selectedRoom.id
-            ? {
-                ...r,
-                status: "Occupied",
-                guest: guestName,
-                nights
-              }
-            : r
-        )
-      );
+    // ✅ ONLY UPDATE ROOM UI LOCALLY
+    setRooms(prev =>
+      prev.map(r =>
+        r.id === selectedRoom.id
+          ? {
+              ...r,
+              status: "Occupied",
+              guest: guestName,
+              nights
+            }
+          : r
+      )
+    );
 
-      // UPDATE STOCK
-      setRoomStock(prev => ({
-        ...prev,
-        [selectedRoom.type]: prev[selectedRoom.type] - 1
-      }));
+    setModalOpen(false);
+    setSelectedRoom(null);
 
-      setModalOpen(false);
-      setSelectedRoom(null);
-
-      alert("🎉 Booking Successful!");
-    } catch (error) {
-      console.error(error);
-      alert("Booking failed");
-    }
+    alert("🎉 Booking Successful!");
+  } catch (err) {
+    console.error(err);
+    alert("Booking failed");
   }
+}
 
   return (
     <div style={styles.sectionPage}>
@@ -644,8 +674,8 @@ const Rooms = ({
 
       {/* ROOM LIST */}
       {selectedType &&
-        groupedRooms[selectedType].map(room => (
-          <div key={room.id} style={styles.listItem}>
+        groupedRooms[selectedType].map((room, index) => (
+          <div key={`${room.name}-${room.type}-${index}`} style={styles.listItem}>
             <strong>{room.name}</strong> - ₱{room.price}
 
             <div>
@@ -855,47 +885,116 @@ const Reservations = ({
 
 /////////////////////// GUESTS ///////////////////////
 
-const Guests = ({ guests, setGuests, setPayments, setRooms, rooms, reservations }) => {
-function checkout(g) {
-  const room = rooms.find(r => r.name === g.room);
-  if (!room) return;
+const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
 
-  const total = g.nights * room.price;
+  // 💰 CHECKOUT
+  async function checkout(g) {
+    const room = rooms.find(r => r.name === g.room);
+    if (!room) return;
 
-  const method = g.paymentMethod || "Cash"; // 👈 FORCE SOURCE
+    const total = g.nights * room.price;
 
-  const newPayment = {
-    id: Date.now(),
-    guest: g.name,
-    amount: total,
-    method: method,   // ✅ ALWAYS CORRECT METHOD
-    date: new Date().toISOString().split("T")[0]
-  };
+    const newPayment = {
+      guest: g.name,
+      amount: total,
+      method: g.paymentMethod || "Cash",
+      date: new Date().toISOString().split("T")[0]
+    };
 
-  setPayments(prev => [...prev, newPayment]);
+    try {
+      // SAVE PAYMENT
+      await addDoc(collection(db, "payments"), newPayment);
 
-  setGuests(prev => prev.filter(x => x.id !== g.id));
+      // REMOVE GUEST
+      setGuests(prev => prev.filter(x => x.id !== g.id));
 
-  setRooms(prev =>
-    prev.map(r =>
-      r.name === g.room
-        ? {
-            ...r,
-            status: "Available",
-            guest: null,
-            nights: 0
-          }
-        : r
-    )
-  );
-}
+      // FREE ROOM
+      setRooms(prev =>
+        prev.map(r =>
+          r.name === g.room
+            ? { ...r, status: "Available", guest: null, nights: 0 }
+            : r
+        )
+      );
+
+      alert("✅ Checked out successfully!");
+
+    } catch (err) {
+      console.error(err);
+      alert("Checkout failed");
+    }
+  }
+
+
+  // 🗑 DELETE SINGLE GUEST
+  async function deleteGuest(g) {
+    try {
+      setGuests(prev => prev.filter(x => x.id !== g.id));
+
+      setRooms(prev =>
+        prev.map(r =>
+          r.name === g.room
+            ? { ...r, status: "Available", guest: null, nights: 0 }
+            : r
+        )
+      );
+
+      alert("🗑 Guest removed!");
+
+    } catch (err) {
+      console.error(err);
+      alert("Delete failed");
+    }
+  }
+
+
+  // 🧹 CLEAR ALL GUESTS
+  async function clearAllGuests() {
+    if (!confirm("Are you sure you want to CLEAR ALL guests?")) return;
+
+    try {
+      setGuests([]);
+
+      setRooms(prev =>
+        prev.map(r => ({
+          ...r,
+          status: "Available",
+          guest: null,
+          nights: 0
+        }))
+      );
+
+      alert("🧹 All guests cleared!");
+
+    } catch (err) {
+      console.error(err);
+      alert("Failed to clear guests");
+    }
+  }
+
 
   return (
     <div style={{ padding: 20, color: "#222" }}>
       <h2>👤 Guests</h2>
 
+      {/* 🧹 CLEAR ALL BUTTON */}
+      <div style={{ marginBottom: "15px" }}>
+        <button
+          onClick={clearAllGuests}
+          style={{
+            ...btn,
+            background: "#444",
+            padding: "10px 15px"
+          }}
+        >
+          🧹 Clear All Guests
+        </button>
+      </div>
+
       {guests.length === 0 && (
-        <p style={{ color: "#666" }}>No guests currently checked in.</p>
+        <p style={{ color: "#666" }}>
+          No guests currently checked in.
+        </p>
       )}
 
       {guests.map(g => (
@@ -926,13 +1025,8 @@ function checkout(g) {
             </button>
 
             <button
-              style={{ ...btn, background: "#ffb020" }}
-            >
-              ✏ Update
-            </button>
-
-            <button
               style={{ ...btn, background: "#e53935" }}
+              onClick={() => deleteGuest(g)}
             >
               🗑 Delete
             </button>
@@ -943,28 +1037,57 @@ function checkout(g) {
   );
 };
 
+////////////////////////// PAYMENTS ///////////////////////
 
-//////////////////////////PAYMENTS/////////////////
-const Payments = ({ payments }) => {
+const Payments = ({ payments, setPayments }) => {
   const methods = ["Cash", "GCash", "Bank Transfer"];
+
+  // 🧹 CLEAR ALL PAYMENTS
+  async function clearAllPayments() {
+    if (!confirm("Are you sure you want to CLEAR ALL payments?")) return;
+
+    try {
+      setPayments([]); // UI reset
+
+      alert("🧹 All payments cleared!");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to clear payments");
+    }
+  }
 
   // STEP 1: group by method → then date
   const grouped = payments.reduce((acc, p) => {
-  const method = p.method;
+    const method = p.method;
 
-  if (!acc[method]) acc[method] = {};
-  if (!acc[method][p.date]) acc[method][p.date] = [];
+    if (!acc[method]) acc[method] = {};
+    if (!acc[method][p.date]) acc[method][p.date] = [];
 
-  acc[method][p.date].push(p);
+    acc[method][p.date].push(p);
 
-  return acc;
-}, {});
+    return acc;
+  }, {});
 
   return (
     <div style={{ padding: "40px" }}>
+      
+      {/* HEADER + CLEAR BUTTON */}
       <h2 style={{ textAlign: "center" }}>
         💰 Daily Payment Audit
       </h2>
+
+      <div style={{ textAlign: "center", marginBottom: "20px" }}>
+        <button
+          onClick={clearAllPayments}
+          style={{
+            ...btn,
+            background: "#444",
+            padding: "10px 15px"
+          }}
+        >
+          🧹 Clear All Payments
+        </button>
+      </div>
 
       <div
         style={{
@@ -978,7 +1101,6 @@ const Payments = ({ payments }) => {
         {methods.map((method) => {
           const methodData = grouped[method] || {};
 
-          // total per method
           const methodTotal = Object.values(methodData)
             .flat()
             .reduce((sum, p) => sum + p.amount, 0);
@@ -1009,7 +1131,7 @@ const Payments = ({ payments }) => {
                 ₱{methodTotal}
               </h2>
 
-              {/* DAYS INSIDE METHOD */}
+              {/* EMPTY STATE */}
               {Object.keys(methodData).length === 0 && (
                 <p style={{ textAlign: "center", color: "#777" }}>
                   No transactions
@@ -1033,7 +1155,6 @@ const Payments = ({ payments }) => {
                       background: "#fafafa"
                     }}
                   >
-                    {/* DATE HEADER */}
                     <h4 style={{ margin: 0, color: "#222" }}>
                       📅 {date}
                     </h4>
@@ -1042,7 +1163,6 @@ const Payments = ({ payments }) => {
                       Total: ₱{dailyTotal}
                     </p>
 
-                    {/* TRANSACTIONS */}
                     {list.map((p) => (
                       <div
                         key={p.id}
@@ -1074,6 +1194,7 @@ const Payments = ({ payments }) => {
 
 
 /////////////////////// STYLES ///////////////////////
+
 const btn = {
   padding: "6px 12px",
   marginRight: "6px",
@@ -1086,86 +1207,154 @@ const btn = {
   fontSize: "13px"
 };
 
-
 const styles = {
   container: {
-  background: "#f6f1eb",
-  minHeight: "100vh",
-  fontFamily: "Arial, sans-serif",
-  color: "#222"   // ✅ FORCE DARK TEXT
-},
+    background: "#f6f1eb",
+    minHeight: "100vh",
+    fontFamily: "Arial, sans-serif",
+    color: "#222"
+  },
 
-
-  navbar: { display: "flex", justifyContent: "space-between", padding: "15px 40px", background: "#8b6f5a", color: "#fff" },
-  navLinks: { display: "flex", gap: "10px" },
-  navLink: { padding: "8px 15px", background: "#a3b18a", borderRadius: "8px", cursor: "pointer", fontWeight: "500", color: "#fff" },
-  navLinkActive: { boxShadow: "0 0 0 2px #6b5848 inset", background: "#6b8e23", color: "#fff" },
-  hero: { textAlign: "center", padding: "50px", background: "#e9d5c5", color: "#4a3b2f" },
-  heroTitle: { fontSize: "26px", fontWeight: "bold" },
-  button: { padding: "10px 20px", background: "#7da17d", border: "none", borderRadius: "8px", color: "#fff", cursor: "pointer", fontWeight: "bold" },
-  messageBox: { marginTop: "15px", padding: "10px", background: "#f7e6d9", borderRadius: "10px", color: "#4a3b2f", fontWeight: "bold" },
-  dashboard: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: "20px", padding: "40px" },
-  card: {
-  background: "#ffffff",
-  padding: "20px",
-  borderRadius: "12px",
-  cursor: "pointer",
-  boxShadow: "0 4px 10px rgba(0,0,0,0.15)",
-  color: "#222"
-},
-  cardTitle: { fontWeight: "bold", color: "#6b5848" },
-  cardNumber: { fontSize: "28px", fontWeight: "bold" },
-  cardButton: {
-  marginTop: "10px",
-  padding: "8px 15px",
-  background: "#5c7c2f",
-  color: "#ffffff",
-  border: "none",
-  borderRadius: "6px",
-  cursor: "pointer",
-  fontWeight: "bold"
-},
-  sectionPage: { padding: "40px", textAlign: "center", color: "#333" },
-  listItem: {
-  marginTop: "10px",
-  padding: "12px",
-  background: "#ffffff",
-  borderRadius: "8px",
-  boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-  color: "#111"
-},
   layout: {
-  display: "flex"
-},
+    display: "flex"
+  },
 
+  sidebar: {
+    width: "220px",
+    minHeight: "100vh",
+    background: "#8b6f5a",
+    color: "#fff",
+    padding: "20px",
+    position: "fixed"
+  },
 
-sidebar: {
-  width: "220px",
-  minHeight: "100vh",
-  background: "#8b6f5a",
-  color: "#fff",   // keep white
-  padding: "20px",
-  position: "fixed"
-},
+  sidebarTitle: {
+    marginBottom: "20px",
+    fontWeight: "bold"
+  },
 
-sidebarTitle: {
-  marginBottom: "20px",
-  fontWeight: "bold"
-},
+  sidebarItem: {
+    padding: "10px",
+    marginBottom: "10px",
+    borderRadius: "8px",
+    cursor: "pointer",
+    transition: "0.2s",
+    fontWeight: "bold"
+  },
 
-sidebarItem: {
-  padding: "10px",
-  marginBottom: "10px",
-  borderRadius: "8px",
-  cursor: "pointer",
-  transition: "0.2s",
-  fontWeight: "bold"
-},
+  main: {
+    marginLeft: "220px",
+    width: "100%"
+  },
 
-main: {
-  marginLeft: "220px",
-  width: "100%"
-}
+  navbar: {
+    display: "flex",
+    justifyContent: "space-between",
+    padding: "15px 40px",
+    background: "#8b6f5a",
+    color: "#fff"
+  },
 
+  navLinks: {
+    display: "flex",
+    gap: "10px"
+  },
 
+  navLink: {
+    padding: "8px 15px",
+    background: "#a3b18a",
+    borderRadius: "8px",
+    cursor: "pointer",
+    fontWeight: "500",
+    color: "#fff"
+  },
+
+  navLinkActive: {
+    boxShadow: "0 0 0 2px #6b5848 inset",
+    background: "#6b8e23",
+    color: "#fff"
+  },
+
+  hero: {
+    textAlign: "center",
+    padding: "50px",
+    background: "#e9d5c5",
+    color: "#4a3b2f"
+  },
+
+  heroTitle: {
+    fontSize: "26px",
+    fontWeight: "bold"
+  },
+
+  button: {
+    padding: "10px 20px",
+    background: "#7da17d",
+    border: "none",
+    borderRadius: "8px",
+    color: "#fff",
+    cursor: "pointer",
+    fontWeight: "bold"
+  },
+
+  messageBox: {
+    marginTop: "15px",
+    padding: "10px",
+    background: "#f7e6d9",
+    borderRadius: "10px",
+    color: "#4a3b2f",
+    fontWeight: "bold"
+  },
+
+  dashboard: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+    gap: "20px",
+    padding: "40px"
+  },
+
+  card: {
+    background: "#ffffff",
+    padding: "20px",
+    borderRadius: "12px",
+    cursor: "pointer",
+    boxShadow: "0 4px 10px rgba(0,0,0,0.15)",
+    color: "#222"
+  },
+
+  cardTitle: {
+    fontWeight: "bold",
+    color: "#6b5848"
+  },
+
+  cardNumber: {
+    fontSize: "28px",
+    fontWeight: "bold"
+  },
+
+  cardButton: {
+    marginTop: "10px",
+    padding: "8px 15px",
+    background: "#5c7c2f",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "6px",
+    cursor: "pointer",
+    fontWeight: "bold"
+  },
+
+  sectionPage: {
+    padding: "40px",
+    textAlign: "center",
+    color: "#333"
+  },
+
+  listItem: {
+    marginTop: "10px",
+    padding: "12px",
+    background: "#ffffff",
+    borderRadius: "8px",
+    boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+    color: "#111"
+  }
 };
