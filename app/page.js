@@ -400,17 +400,7 @@ if (!isLoggedIn) {
 </button>
 </nav>
 
-      <div style={styles.hero}>
-        <h1 style={styles.heroTitle}>
-          Welcome to Luxe Haven Hotel & Resort
-        </h1>
-
-        <button style={styles.button} onClick={fetchMessage}>
-          Connect to Hotel System API
-        </button>
-
-        {message && <div style={styles.messageBox}>{message}</div>}
-      </div>
+      
 
       {renderPage()}
     </div>
