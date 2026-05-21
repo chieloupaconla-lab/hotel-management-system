@@ -5,7 +5,9 @@ import { useState, useEffect } from "react";
 import {
   collection,
   addDoc,
-  onSnapshot
+  onSnapshot,
+  deleteDoc,
+  doc
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase";
@@ -56,6 +58,7 @@ export default function Home() {
   const [reservations, setReservations] = useState([]);
   const [guests, setGuests] = useState([]);
   const [payments, setPayments] = useState([]);
+  
 
  const [roomStock, setRoomStock] = useState({
   Standard: 10,
@@ -121,13 +124,21 @@ export default function Home() {
   return () => unsub();
 }, []);
 
-
 useEffect(() => {
   const unsub = onSnapshot(collection(db, "reservations"), (snapshot) => {
-    setReservations(snapshot.docs.map(doc => ({
+    const data = snapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
-    })));
+    }));
+
+    // ✅ SORT NEWEST FIRST
+    data.sort((a, b) => {
+      const aTime = a.createdAt?.seconds || 0;
+      const bTime = b.createdAt?.seconds || 0;
+      return bTime - aTime;
+    });
+
+    setReservations(data);
   });
 
   return () => unsub();
@@ -136,15 +147,23 @@ useEffect(() => {
 
 useEffect(() => {
   const unsub = onSnapshot(collection(db, "guests"), (snapshot) => {
-    setGuests(snapshot.docs.map(doc => ({
+    const data = snapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
-    })));
+    }));
+
+    // ✅ NEWEST CHECK-IN ON TOP
+    data.sort((a, b) => {
+      const aTime = a.createdAt?.seconds || 0;
+      const bTime = b.createdAt?.seconds || 0;
+      return bTime - aTime;
+    });
+
+    setGuests(data);
   });
 
   return () => unsub();
 }, []);
-
 
 useEffect(() => {
   const unsub = onSnapshot(collection(db, "payments"), (snapshot) => {
@@ -443,14 +462,13 @@ const Dashboard = ({ rooms, reservations, guests, payments, setActivePage }) => 
 
 /////////////////////// ROOMS ///////////////////////
 
-
-
 const Rooms = ({
   rooms,
   setRooms,
   setReservations,
   setRoomStock,
-  roomStock
+  roomStock,
+  reservations = [] // ✅ prevents "reservations is not defined"
 }) => {
   const typeColors = {
     Standard: "#006400",
@@ -473,9 +491,21 @@ const Rooms = ({
     return acc;
   }, {});
 
-  // OPEN BOOKING
+  // OPEN BOOKING (FIXED SAFE CHECK)
   function openBooking(room) {
-    if (roomStock[room.type] <= 0) return;
+    if (roomStock?.[room.type] <= 0) {
+      alert("⚠️ No available rooms for this type");
+      return;
+    }
+
+    const isOccupied = reservations?.some(
+      r => r.room === room.name && !r.checkedIn
+    );
+
+    if (isOccupied) {
+      alert("⚠️ This room already has a reservation!");
+      return;
+    }
 
     setSelectedRoom(room);
     setModalOpen(true);
@@ -484,7 +514,7 @@ const Rooms = ({
     setPaymentMethod("Cash");
   }
 
-  // TOGGLE OCCUPIED (FIXED)
+  // TOGGLE ROOM STATUS
   function toggleOccupied(roomId) {
     setRooms(prev =>
       prev.map(room =>
@@ -499,157 +529,159 @@ const Rooms = ({
   }
 
   // CONFIRM BOOKING
-  // CONFIRM BOOKING
-async function confirmBooking() {
-  if (!guestName || !selectedRoom) return;
+  async function confirmBooking() {
+    if (!guestName || !selectedRoom) return;
 
-  try {
-    const newReservation = {
-      room: selectedRoom.name,
-      guest: guestName,
-      nights,
-      price: selectedRoom.price,
-      paymentMethod,
-      checkedIn: false,
-      type: selectedRoom.type,
-      createdAt: new Date()
-    };
+    try {
+      const newReservation = {
+        room: selectedRoom.name,
+        guest: guestName,
+        nights,
+        price: selectedRoom.price,
+        paymentMethod,
+        checkedIn: false,
+        createdAt: new Date()
+      };
 
-    // ✅ SAVE TO FIRESTORE (THIS IS THE IMPORTANT LINE YOU ASKED BEFORE)
-    await addDoc(collection(db, "reservations"), newReservation);
+      await addDoc(collection(db, "reservations"), newReservation);
 
-    // ❌ REMOVE LOCAL ADDITION (DO NOT DO THIS)
-    // setReservations(...)  <-- DO NOT USE
+      setRooms(prev =>
+        prev.map(r =>
+          r.id === selectedRoom.id
+            ? {
+                ...r,
+                status: "Occupied",
+                guest: guestName,
+                nights
+              }
+            : r
+        )
+      );
 
-    // ✅ ONLY UPDATE ROOM UI LOCALLY
-    setRooms(prev =>
-      prev.map(r =>
-        r.id === selectedRoom.id
-          ? {
-              ...r,
-              status: "Occupied",
-              guest: guestName,
-              nights
-            }
-          : r
-      )
-    );
+      setModalOpen(false);
+      setSelectedRoom(null);
 
-    setModalOpen(false);
-    setSelectedRoom(null);
-
-    alert("🎉 Booking Successful!");
-  } catch (err) {
-    console.error(err);
-    alert("Booking failed");
+      alert("🎉 Booking Successful!");
+    } catch (err) {
+      console.error(err);
+      alert("Booking failed");
+    }
   }
-}
 
   return (
-    <div style={styles.sectionPage}>
+    <div style={{ padding: 20, color: "#222" }}>
       <h2>🛏 Rooms Management</h2>
 
-      {/* BOOKING MODAL */}
-      <Modal
-        isOpen={modalOpen}
-        title="Book Room"
-        onClose={() => setModalOpen(false)}
-      >
-        <p>Room: {selectedRoom?.name}</p>
-
-        <input
-          placeholder="Guest Name"
-          value={guestName}
-          onChange={(e) => setGuestName(e.target.value)}
-          style={{ width: "100%", padding: "8px", marginBottom: "10px" }}
-        />
-
-        <input
-          type="number"
-          min="1"
-          value={nights}
-          onChange={(e) => setNights(Number(e.target.value))}
-          style={{ width: "100%", padding: "8px", marginBottom: "10px" }}
-        />
-
-        {/* PAYMENT METHOD */}
-        <div style={{ marginBottom: "15px" }}>
-          <label style={{ fontWeight: "bold" }}>Payment Method:</label>
-
-          <select
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value)}
-            style={{
-              marginLeft: "10px",
-              padding: "6px",
-              borderRadius: "6px"
-            }}
-          >
-            <option value="Cash">Cash</option>
-            <option value="GCash">GCash</option>
-            <option value="Bank Transfer">Bank Transfer</option>
-          </select>
-        </div>
-
-        <button
-          onClick={confirmBooking}
-          style={{ ...styles.cardButton, background: "#006400" }}
-        >
-          Confirm Booking
-        </button>
-      </Modal>
-      
-
-      {/* CLICK INSTRUCTION (BEFORE ROOM TYPES) */}
-<div
-  style={{
-    textAlign: "center",
-    margin: "20px auto",
-    padding: "12px",
-    background: "#f6f1eb",
-    borderRadius: "10px",
-    fontWeight: "bold",
-    color: "#6b5848",
-    width: "60%",
-    boxShadow: "0 2px 6px rgba(0,0,0,0.1)"
-  }}
->
-   Click a room type below to book your stay
-</div>
-
-
-      {/* ROOM TYPES (CENTERED UI) */}
-      {!selectedType && (
+      {/* MODAL (presentable same style as reservations) */}
+      {modalOpen && (
         <div
           style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            background: "rgba(0,0,0,0.5)",
             display: "flex",
             justifyContent: "center",
-            flexWrap: "wrap",
-            gap: "25px",
-            padding: "40px 20px"
+            alignItems: "center",
+            zIndex: 999
           }}
         >
-          {Object.keys(groupedRooms).map(type => (
-            <div
-              key={type}
-              onClick={() => setSelectedType(type)}
+          <div
+            style={{
+              width: 350,
+              background: "#fff",
+              borderRadius: 12,
+              padding: 20,
+              boxShadow: "0 10px 25px rgba(0,0,0,0.3)"
+            }}
+          >
+            <h3>🏨 Book Room</h3>
+
+            <p><b>Room:</b> {selectedRoom?.name}</p>
+
+            <input
+              placeholder="Guest Name"
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
               style={{
-                width: "220px",
-                height: "140px",
-                background: "#fff",
-                borderRadius: "15px",
-                boxShadow: "0 6px 15px rgba(0,0,0,0.15)",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                alignItems: "center",
-                cursor: "pointer",
-                borderTop: `5px solid ${typeColors[type]}`
+                width: "100%",
+                padding: 10,
+                marginBottom: 10,
+                border: "1px solid #ccc",
+                borderRadius: 6
+              }}
+            />
+
+            <input
+              type="number"
+              min="1"
+              value={nights}
+              onChange={(e) => setNights(Number(e.target.value))}
+              style={{
+                width: "100%",
+                padding: 10,
+                marginBottom: 10,
+                border: "1px solid #ccc",
+                borderRadius: 6
+              }}
+            />
+
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              style={{
+                width: "100%",
+                padding: 10,
+                marginBottom: 15,
+                borderRadius: 6
               }}
             >
-              <h2 style={{ color: typeColors[type] }}>{type}</h2>
+              <option value="Cash">Cash</option>
+              <option value="GCash">GCash</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+            </select>
 
-              <p style={{ fontWeight: "bold" }}>
+            <button
+              onClick={confirmBooking}
+              style={{
+                width: "100%",
+                padding: 10,
+                background: "#006400",
+                color: "#fff",
+                border: "none",
+                borderRadius: 6,
+                fontWeight: "bold"
+              }}
+            >
+              Confirm Booking
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ROOM TYPES */}
+      {!selectedType && (
+        <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+          {Object.keys(groupedRooms).map((type, index) => (
+            <div
+              key={`${type}-${index}`}   // ✅ FIX DUPLICATE KEY ISSUE
+              onClick={() => setSelectedType(type)}
+              style={{
+                width: 220,
+                padding: 20,
+                borderRadius: 12,
+                background: "#fff",
+                boxShadow: "0 2px 6px rgba(0,0,0,0.1)",
+                borderTop: `5px solid ${typeColors[type]}`,
+                cursor: "pointer",
+                textAlign: "center"
+              }}
+            >
+              <h3 style={{ color: typeColors[type] }}>{type}</h3>
+
+              <p>
                 {
                   rooms.filter(
                     r => r.type === type && r.status === "Available"
@@ -662,16 +694,32 @@ async function confirmBooking() {
         </div>
       )}
 
-      {/* ROOM LIST */}
+      {/* ROOM LIST (FIXED UNIQUE KEYS) */}
       {selectedType &&
         groupedRooms[selectedType].map((room, index) => (
-          <div key={`${room.name}-${room.type}-${index}`} style={styles.listItem}>
-            <strong>{room.name}</strong> - ₱{room.price}
+          <div
+            key={`${room.id}-${room.name}-${index}`} // ✅ FIXED KEY PROBLEM
+            style={{
+              border: "1px solid #ddd",
+              borderRadius: 12,
+              padding: 15,
+              marginBottom: 10,
+              background: "#fff",
+              boxShadow: "0 2px 6px rgba(0,0,0,0.08)"
+            }}
+          >
+            <b>{room.name}</b> - ₱{room.price}
 
-            <div>
+            <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
               <button
                 onClick={() => openBooking(room)}
-                style={styles.cardButton}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 6,
+                  background: "#2e7dff",
+                  color: "#fff",
+                  border: "none"
+                }}
               >
                 Book
               </button>
@@ -679,14 +727,15 @@ async function confirmBooking() {
               <button
                 onClick={() => toggleOccupied(room.id)}
                 style={{
-                  ...styles.cardButton,
+                  padding: "6px 10px",
+                  borderRadius: 6,
                   background:
-                    room.status === "Available" ? "#e53935" : "#2e7d32"
+                    room.status === "Available" ? "#e53935" : "#2e7d32",
+                  color: "#fff",
+                  border: "none"
                 }}
               >
-                {room.status === "Available"
-                  ? "Mark Occupied"
-                  : "Mark Available"}
+                {room.status}
               </button>
             </div>
           </div>
@@ -695,92 +744,108 @@ async function confirmBooking() {
   );
 };
 
-
-
 /////////////////////// RESERVATIONS ///////////////////////
 
 const Reservations = ({
   reservations,
   setGuests,
   setRooms,
-  setReservations,
-  rooms
+  setReservations
 }) => {
   const [editModal, setEditModal] = useState(false);
   const [editReservation, setEditReservation] = useState(null);
+  const [editRoom, setEditRoom] = useState("");
   const [editGuest, setEditGuest] = useState("");
   const [editNights, setEditNights] = useState(1);
 
+  // ✏ UPDATE RESERVATION
   function saveUpdate() {
     if (!editReservation) return;
 
-    const updatedRoomName = editReservation.room;
+    const oldRoom = editReservation.room;
 
     setReservations(prev =>
       prev.map(r =>
         r.id === editReservation.id
-          ? { ...r, guest: editGuest, nights: editNights }
+          ? {
+              ...r,
+              guest: editGuest,
+              nights: editNights,
+              room: editRoom
+            }
           : r
       )
     );
 
     setRooms(prev =>
-      prev.map(room =>
-        room.name === updatedRoomName
-          ? { ...room, guest: editGuest, nights: editNights }
-          : room
-      )
+      prev.map(room => {
+        if (room.name === oldRoom) {
+          return {
+            ...room,
+            guest: null,
+            nights: 0,
+            status: "Available"
+          };
+        }
+
+        if (room.name === editRoom) {
+          return {
+            ...room,
+            guest: editGuest,
+            nights: editNights,
+            status: "Occupied"
+          };
+        }
+
+        return room;
+      })
     );
 
     setEditModal(false);
     setEditReservation(null);
   }
 
-  function handleCheckIn(res) {
+  // 🏨 CHECK IN
+  async function handleCheckIn(res) {
     if (res.checkedIn) return;
 
-    const guestData = {
-      id: Date.now(), // simple unique id
-      name: res.guest,
-      room: res.room,
-      nights: res.nights,
-      paymentMethod: res.paymentMethod
-    };
+    try {
+      const guestData = {
+        id: Date.now(),
+        name: res.guest,
+        room: res.room,
+        nights: res.nights,
+        paymentMethod: res.paymentMethod,
+        createdAt: new Date()
+      };
 
-    // ADD TO GUESTS (ONLY ONCE — FIXED BUG)
-    setGuests(prev => [...prev, guestData]);
+      await addDoc(collection(db, "guests"), guestData);
+      await deleteDoc(doc(db, "reservations", String(res.id)));
 
-    // mark reservation as checked in first (optional UI state)
-    setReservations(prev =>
-      prev.map(r =>
-        r.id === res.id ? { ...r, checkedIn: true } : r
-      )
-    );
+      setReservations(prev => prev.filter(r => r.id !== res.id));
 
-    // remove reservation after short delay
-    setTimeout(() => {
-      setReservations(prev =>
-        prev.filter(r => r.id !== res.id)
+      setRooms(prev =>
+        prev.map(r =>
+          r.name === res.room
+            ? { ...r, status: "Occupied", guest: res.guest, nights: res.nights }
+            : r
+        )
       );
-    }, 200);
+
+    } catch (err) {
+      console.error(err);
+      alert("Check-in failed");
+    }
   }
 
+  // 🗑 DELETE
   function handleDelete(res) {
-    const roomName = res.room;
-
-    setReservations(prev =>
-      prev.filter(r => r.id !== res.id)
-    );
+    setReservations(prev => prev.filter(r => r.id !== res.id));
 
     setRooms(prev =>
       prev.map(room =>
-        room.name === roomName
-          ? {
-              ...room,
-              status: "Available",
-              guest: null,
-              nights: 0
-            }
+        room.name === res.room
+          ? { ...room, status: "Available", guest: null, nights: 0 }
           : room
       )
     );
@@ -790,35 +855,12 @@ const Reservations = ({
     <div style={{ padding: 20, color: "#222" }}>
       <h2>📅 Reservations</h2>
 
-      <Modal
-        isOpen={editModal}
-        title="Update Reservation"
-        onClose={() => setEditModal(false)}
-      >
-        <input
-          value={editGuest}
-          onChange={(e) => setEditGuest(e.target.value)}
-          placeholder="Guest Name"
-          style={{ width: "100%", padding: 8, marginBottom: 10 }}
-        />
-
-        <input
-          type="number"
-          min="1"
-          value={editNights}
-          onChange={(e) => setEditNights(Number(e.target.value))}
-          style={{ width: "100%", padding: 8, marginBottom: 10 }}
-        />
-
-        <button onClick={saveUpdate} style={{ ...btn, background: "#2e7dff" }}>
-          Save Changes
-        </button>
-      </Modal>
-
+      {/* EMPTY STATE */}
       {reservations.length === 0 && (
         <p style={{ color: "#666" }}>No reservations yet.</p>
       )}
 
+      {/* LIST */}
       {reservations.map(res => (
         <div
           key={res.id}
@@ -828,24 +870,21 @@ const Reservations = ({
             padding: 15,
             marginBottom: 12,
             background: "#fff",
-            color: "#222"
+            boxShadow: "0 2px 6px rgba(0,0,0,0.08)"
           }}
         >
-          <b>{res.guest}</b>
+          <b style={{ fontSize: 16 }}>{res.guest}</b>
 
           <div style={{ marginTop: 5 }}>
             Room: {res.room} | Nights: {res.nights} | Payment: {res.paymentMethod}
           </div>
 
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
             <button
-              style={{
-                ...btn,
-                background: res.checkedIn ? "#999" : "#2e7dff"
-              }}
+              style={{ ...btn, background: "#2e7dff" }}
               onClick={() => handleCheckIn(res)}
             >
-              {res.checkedIn ? "✔ Checked In" : "🏨 Check In"}
+              🏨 Check In
             </button>
 
             <button
@@ -853,6 +892,7 @@ const Reservations = ({
               onClick={() => {
                 setEditReservation(res);
                 setEditGuest(res.guest);
+                setEditRoom(res.room);
                 setEditNights(res.nights);
                 setEditModal(true);
               }}
@@ -869,9 +909,103 @@ const Reservations = ({
           </div>
         </div>
       ))}
+
+      {/* ✅ MODAL (FIXED DESIGN - NOW VISIBLE) */}
+      {editModal && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            background: "rgba(0,0,0,0.5)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 999
+          }}
+        >
+          <div
+            style={{
+              width: 350,
+              background: "#fff",
+              borderRadius: 12,
+              padding: 20,
+              boxShadow: "0 10px 25px rgba(0,0,0,0.3)"
+            }}
+          >
+            <h3 style={{ marginBottom: 15 }}>✏ Update Reservation</h3>
+
+            <div style={{ marginBottom: 10, color: "#555" }}>
+              <b>Room:</b> {editRoom}
+            </div>
+
+            <input
+              value={editGuest}
+              onChange={(e) => setEditGuest(e.target.value)}
+              placeholder="Guest Name"
+              style={{
+                width: "100%",
+                padding: 10,
+                marginBottom: 10,
+                border: "1px solid #ccc",
+                borderRadius: 6
+              }}
+            />
+
+            <input
+              type="number"
+              min="1"
+              value={editNights}
+              onChange={(e) => setEditNights(Number(e.target.value))}
+              style={{
+                width: "100%",
+                padding: 10,
+                marginBottom: 15,
+                border: "1px solid #ccc",
+                borderRadius: 6
+              }}
+            />
+
+            <button
+              onClick={saveUpdate}
+              style={{
+                width: "100%",
+                padding: 10,
+                background: "#2e7dff",
+                color: "#fff",
+                border: "none",
+                borderRadius: 6,
+                fontWeight: "bold",
+                cursor: "pointer"
+              }}
+            >
+              Save Changes
+            </button>
+
+            <button
+              onClick={() => setEditModal(false)}
+              style={{
+                width: "100%",
+                marginTop: 8,
+                padding: 10,
+                background: "#e53935",
+                color: "#fff",
+                border: "none",
+                borderRadius: 6,
+                cursor: "pointer"
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
 
 /////////////////////// GUESTS ///////////////////////
 
@@ -892,13 +1026,10 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
     };
 
     try {
-      // SAVE PAYMENT
       await addDoc(collection(db, "payments"), newPayment);
 
-      // REMOVE GUEST
       setGuests(prev => prev.filter(x => x.id !== g.id));
 
-      // FREE ROOM
       setRooms(prev =>
         prev.map(r =>
           r.name === g.room
@@ -915,60 +1046,45 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
     }
   }
 
-
   // 🗑 DELETE SINGLE GUEST
-  async function deleteGuest(g) {
-    try {
-      setGuests(prev => prev.filter(x => x.id !== g.id));
+  function deleteGuest(g) {
+    setGuests(prev => prev.filter(x => x.id !== g.id));
 
-      setRooms(prev =>
-        prev.map(r =>
-          r.name === g.room
-            ? { ...r, status: "Available", guest: null, nights: 0 }
-            : r
-        )
-      );
+    setRooms(prev =>
+      prev.map(r =>
+        r.name === g.room
+          ? { ...r, status: "Available", guest: null, nights: 0 }
+          : r
+      )
+    );
 
-      alert("🗑 Guest removed!");
-
-    } catch (err) {
-      console.error(err);
-      alert("Delete failed");
-    }
+    alert("🗑 Guest removed!");
   }
 
-
-  // 🧹 CLEAR ALL GUESTS
-  async function clearAllGuests() {
+  // 🧹 CLEAR ALL
+  function clearAllGuests() {
     if (!confirm("Are you sure you want to CLEAR ALL guests?")) return;
 
-    try {
-      setGuests([]);
+    setGuests([]);
 
-      setRooms(prev =>
-        prev.map(r => ({
-          ...r,
-          status: "Available",
-          guest: null,
-          nights: 0
-        }))
-      );
+    setRooms(prev =>
+      prev.map(r => ({
+        ...r,
+        status: "Available",
+        guest: null,
+        nights: 0
+      }))
+    );
 
-      alert("🧹 All guests cleared!");
-
-    } catch (err) {
-      console.error(err);
-      alert("Failed to clear guests");
-    }
+    alert("🧹 All guests cleared!");
   }
-
 
   return (
     <div style={{ padding: 20, color: "#222" }}>
       <h2>👤 Guests</h2>
 
       {/* 🧹 CLEAR ALL BUTTON */}
-      <div style={{ marginBottom: "15px" }}>
+      <div style={{ marginBottom: 15 }}>
         <button
           onClick={clearAllGuests}
           style={{
@@ -987,9 +1103,9 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
         </p>
       )}
 
-      {guests.map(g => (
+      {guests.map((g, index) => (
         <div
-          key={g.id}
+          key={g.id || `${g.name}-${index}`}   // ✅ FIXED KEY ISSUE
           style={{
             border: "1px solid #ddd",
             borderRadius: 12,
@@ -1000,22 +1116,33 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
             color: "#222"
           }}
         >
-          <b style={{ fontSize: "16px" }}>{g.name}</b>
+          {/* NAME */}
+          <b style={{ fontSize: "16px" }}>
+            {g.name}
+          </b>
 
-          <div style={{ marginTop: 5 }}>
+          {/* INFO */}
+          <div style={{ marginTop: 5, fontSize: "14px" }}>
             Room: {g.room} | Nights: {g.nights}
           </div>
 
-          <div style={{ marginTop: 10 }}>
+          {/* BUTTONS */}
+          <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
             <button
-              style={{ ...btn, background: "#2e7dff" }}
+              style={{
+                ...btn,
+                background: "#2e7dff"
+              }}
               onClick={() => checkout(g)}
             >
               💰 Check Out
             </button>
 
             <button
-              style={{ ...btn, background: "#e53935" }}
+              style={{
+                ...btn,
+                background: "#e53935"
+              }}
               onClick={() => deleteGuest(g)}
             >
               🗑 Delete
@@ -1196,17 +1323,18 @@ const btn = {
   color: "#fff",
   fontSize: "13px"
 };
-
 const styles = {
   container: {
     background: "#f6f1eb",
     minHeight: "100vh",
     fontFamily: "Arial, sans-serif",
-    color: "#222"
+    color: "#222",
+    overflowX: "hidden"
   },
 
   layout: {
-    display: "flex"
+    display: "flex",
+    flexDirection: "row"
   },
 
   sidebar: {
@@ -1220,7 +1348,8 @@ const styles = {
 
   sidebarTitle: {
     marginBottom: "20px",
-    fontWeight: "bold"
+    fontWeight: "bold",
+    fontSize: "18px"
   },
 
   sidebarItem: {
@@ -1228,123 +1357,61 @@ const styles = {
     marginBottom: "10px",
     borderRadius: "8px",
     cursor: "pointer",
-    transition: "0.2s",
-    fontWeight: "bold"
+    fontWeight: "bold",
+    fontSize: "14px"
   },
 
   main: {
     marginLeft: "220px",
-    width: "100%"
+    width: "100%",
+    paddingBottom: "50px"
   },
 
   navbar: {
     display: "flex",
     justifyContent: "space-between",
-    padding: "15px 40px",
+    alignItems: "center",
+    padding: "15px 20px",
     background: "#8b6f5a",
-    color: "#fff"
-  },
-
-  navLinks: {
-    display: "flex",
-    gap: "10px"
-  },
-
-  navLink: {
-    padding: "8px 15px",
-    background: "#a3b18a",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontWeight: "500",
-    color: "#fff"
-  },
-
-  navLinkActive: {
-    boxShadow: "0 0 0 2px #6b5848 inset",
-    background: "#6b8e23",
-    color: "#fff"
-  },
-
-  hero: {
-    textAlign: "center",
-    padding: "50px",
-    background: "#e9d5c5",
-    color: "#4a3b2f"
-  },
-
-  heroTitle: {
-    fontSize: "26px",
-    fontWeight: "bold"
-  },
-
-  button: {
-    padding: "10px 20px",
-    background: "#7da17d",
-    border: "none",
-    borderRadius: "8px",
     color: "#fff",
-    cursor: "pointer",
-    fontWeight: "bold"
-  },
-
-  messageBox: {
-    marginTop: "15px",
-    padding: "10px",
-    background: "#f7e6d9",
-    borderRadius: "10px",
-    color: "#4a3b2f",
-    fontWeight: "bold"
+    flexWrap: "wrap",
+    gap: "10px"
   },
 
   dashboard: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
-    gap: "20px",
-    padding: "40px"
+    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+    gap: "15px",
+    padding: "20px"
   },
 
   card: {
     background: "#ffffff",
-    padding: "20px",
+    padding: "15px",
     borderRadius: "12px",
     cursor: "pointer",
     boxShadow: "0 4px 10px rgba(0,0,0,0.15)",
     color: "#222"
   },
 
-  cardTitle: {
-    fontWeight: "bold",
-    color: "#6b5848"
-  },
-
   cardNumber: {
-    fontSize: "28px",
-    fontWeight: "bold"
-  },
-
-  cardButton: {
-    marginTop: "10px",
-    padding: "8px 15px",
-    background: "#5c7c2f",
-    color: "#ffffff",
-    border: "none",
-    borderRadius: "6px",
-    cursor: "pointer",
+    fontSize: "22px",
     fontWeight: "bold"
   },
 
   sectionPage: {
-    padding: "40px",
+    padding: "20px",
     textAlign: "center",
     color: "#333"
   },
 
   listItem: {
     marginTop: "10px",
-    padding: "12px",
+    padding: "10px",
     background: "#ffffff",
     borderRadius: "8px",
     boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-    color: "#111"
+    color: "#111",
+    fontSize: "14px"
   }
 };
