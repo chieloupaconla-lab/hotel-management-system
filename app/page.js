@@ -53,7 +53,7 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [activePage, setActivePage] = useState("dashboard");
 
-  // 🔥 GLOBAL SHARED DATA (FIRESTORE CONTROLLED)
+  
   const [rooms, setRooms] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [guests, setGuests] = useState([]);
@@ -67,7 +67,7 @@ export default function Home() {
   Specialty: 6
 });
 
-  // 🏨 DEFAULT ROOMS (ONLY FOR INITIAL FIRESTORE SEED)
+  
   const defaultRooms = [
     { name: "Standard Room 101", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
     { name: "Standard Room 102", type: "Standard", status: "Available", maxOccupants: 2, price: 1500, guest: null, nights: 0 },
@@ -111,7 +111,7 @@ export default function Home() {
       ...doc.data()
     }));
 
-    // auto seed rooms if empty (first deploy only)
+    
     if (data.length === 0) {
       for (let room of defaultRooms) {
         await addDoc(collection(db, "rooms"), room);
@@ -131,7 +131,7 @@ useEffect(() => {
       ...doc.data()
     }));
 
-    // ✅ SORT NEWEST FIRST
+    
     data.sort((a, b) => {
       const aTime = a.createdAt?.seconds || 0;
       const bTime = b.createdAt?.seconds || 0;
@@ -152,7 +152,7 @@ useEffect(() => {
       ...doc.data()
     }));
 
-    // ✅ NEWEST CHECK-IN ON TOP
+    
     data.sort((a, b) => {
       const aTime = a.createdAt?.seconds || 0;
       const bTime = b.createdAt?.seconds || 0;
@@ -215,7 +215,7 @@ useEffect(() => {
 
 
 
-  // LOGIN STATES
+  
 const [isLoggedIn, setIsLoggedIn] = useState(false);
 const [username, setUsername] = useState("");
 const [password, setPassword] = useState("");
@@ -223,7 +223,7 @@ const [loginError, setLoginError] = useState("");
 
 
 function handleLogin() {
-  // DEFAULT ACCOUNT
+  
   if (username === "admin" && password === "12345") {
     setIsLoggedIn(true);
     setLoginError("");
@@ -233,7 +233,7 @@ function handleLogin() {
 }
 
 
-// LOGIN PAGE
+
 if (!isLoggedIn) {
   return (
     <div
@@ -413,7 +413,7 @@ if (!isLoggedIn) {
       ))}
     </div>
 
-    {/* MAIN CONTENT */}
+
     
    <div style={styles.main} data-main>
       <nav style={styles.navbar}>
@@ -506,14 +506,14 @@ const Rooms = ({
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [selectedType, setSelectedType] = useState(null);
 
-  // GROUP ROOMS
+
   const groupedRooms = rooms.reduce((acc, room) => {
     if (!acc[room.type]) acc[room.type] = [];
     acc[room.type].push(room);
     return acc;
   }, {});
 
-  // OPEN BOOKING (FIXED SAFE CHECK)
+  
   function openBooking(room) {
     if (roomStock?.[room.type] <= 0) {
       alert("⚠️ No available rooms for this type");
@@ -536,7 +536,7 @@ const Rooms = ({
     setPaymentMethod("Cash");
   }
 
-  // TOGGLE ROOM STATUS
+  
   function toggleOccupied(roomId) {
     setRooms(prev =>
       prev.map(room =>
@@ -550,7 +550,7 @@ const Rooms = ({
     );
   }
 
-  // CONFIRM BOOKING
+ 
   async function confirmBooking() {
     if (!guestName || !selectedRoom) return;
 
@@ -594,7 +594,7 @@ const Rooms = ({
     <div style={{ padding: 20, color: "#222" }}>
       <h2>🛏 Rooms Management</h2>
 
-      {/* MODAL (presentable same style as reservations) */}
+      
       {modalOpen && (
         <div
           style={{
@@ -708,12 +708,12 @@ const Rooms = ({
         </div>
       )}
 
-      {/* ROOM TYPES */}
+      
       {!selectedType && (
         <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
           {Object.keys(groupedRooms).map((type, index) => (
             <div
-              key={`${type}-${index}`}   // ✅ FIX DUPLICATE KEY ISSUE
+              key={`${type}-${index}`}   
               onClick={() => setSelectedType(type)}
               style={{
                 width: 220,
@@ -741,11 +741,11 @@ const Rooms = ({
         </div>
       )}
 
-      {/* ROOM LIST (FIXED UNIQUE KEYS) */}
+      
       {selectedType &&
         groupedRooms[selectedType].map((room, index) => (
           <div
-            key={`${room.id}-${room.name}-${index}`} // ✅ FIXED KEY PROBLEM
+            key={`${room.id}-${room.name}-${index}`} 
             style={{
               border: "1px solid #ddd",
               borderRadius: 12,
@@ -852,7 +852,7 @@ const Reservations = ({
     setEditReservation(null);
   }
 
-  // 🏨 CHECK IN
+  
   async function handleCheckIn(res) {
     if (res.checkedIn) return;
 
@@ -885,7 +885,7 @@ const Reservations = ({
     }
   }
 
-  // 🗑 DELETE
+ 
   function handleDelete(res) {
     setReservations(prev => prev.filter(r => r.id !== res.id));
 
@@ -907,7 +907,7 @@ const Reservations = ({
         <p style={{ color: "#666" }}>No reservations yet.</p>
       )}
 
-      {/* LIST */}
+      
       {reservations.map(res => (
         <div
           key={res.id}
@@ -957,7 +957,7 @@ const Reservations = ({
         </div>
       ))}
 
-      {/* ✅ MODAL (FIXED DESIGN - NOW VISIBLE) */}
+      
       {editModal && (
         <div
           style={{
@@ -1093,7 +1093,7 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
     }
   }
 
-  // 🗑 DELETE SINGLE GUEST
+  
   function deleteGuest(g) {
     setGuests(prev => prev.filter(x => x.id !== g.id));
 
@@ -1108,7 +1108,7 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
     alert("🗑 Guest removed!");
   }
 
-  // 🧹 CLEAR ALL
+  
   function clearAllGuests() {
     if (!confirm("Are you sure you want to CLEAR ALL guests?")) return;
 
@@ -1152,7 +1152,7 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
 
       {guests.map((g, index) => (
         <div
-          key={g.id || `${g.name}-${index}`}   // ✅ FIXED KEY ISSUE
+          key={g.id || `${g.name}-${index}`}   
           style={{
             border: "1px solid #ddd",
             borderRadius: 12,
@@ -1163,17 +1163,17 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
             color: "#222"
           }}
         >
-          {/* NAME */}
+          
           <b style={{ fontSize: "16px" }}>
             {g.name}
           </b>
 
-          {/* INFO */}
+          
           <div style={{ marginTop: 5, fontSize: "14px" }}>
             Room: {g.room} | Nights: {g.nights}
           </div>
 
-          {/* BUTTONS */}
+          
           <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
             <button
               style={{
@@ -1206,7 +1206,7 @@ const Guests = ({ guests, setGuests, setPayments, setRooms, rooms }) => {
 const Payments = ({ payments, setPayments }) => {
   const methods = ["Cash", "GCash", "Bank Transfer"];
 
-  // 🧹 CLEAR ALL PAYMENTS
+  
   async function clearAllPayments() {
     if (!confirm("Are you sure you want to CLEAR ALL payments?")) return;
 
@@ -1220,7 +1220,7 @@ const Payments = ({ payments, setPayments }) => {
     }
   }
 
-  // STEP 1: group by method → then date
+  
   const grouped = payments.reduce((acc, p) => {
     const method = p.method;
 
@@ -1235,7 +1235,7 @@ const Payments = ({ payments, setPayments }) => {
   return (
     <div style={{ padding: "40px" }}>
       
-      {/* HEADER + CLEAR BUTTON */}
+      
       <h2 style={{ textAlign: "center" }}>
         💰 Daily Payment Audit
       </h2>
@@ -1286,7 +1286,7 @@ const Payments = ({ payments, setPayments }) => {
                     : "5px solid #6a1b9a"
               }}
             >
-              {/* METHOD HEADER */}
+              
               <h3 style={{ textAlign: "center", color: "#111" }}>
                 {method}
               </h3>
@@ -1295,7 +1295,7 @@ const Payments = ({ payments, setPayments }) => {
                 ₱{methodTotal}
               </h2>
 
-              {/* EMPTY STATE */}
+              
               {Object.keys(methodData).length === 0 && (
                 <p style={{ textAlign: "center", color: "#777" }}>
                   No transactions
